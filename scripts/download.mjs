@@ -105,6 +105,66 @@ function buildDb(visible, master) {
   };
 }
 
+const IMAGE_BASE = 'https://web.testpdr.com/storage/questions/';
+
+async function exists(p) {
+  try { await access(p); return true; } catch { return false; }
+}
+
+async function downloadOne(filename, attempt = 1) {
+  const dest = join(IMAGES_DIR, filename);
+  if (await exists(dest)) return { filename, status: 'skip' };
+  try {
+    const res = await fetch(IMAGE_BASE + filename, { headers: { 'User-Agent': UA } });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const buf = Buffer.from(await res.arrayBuffer());
+    await writeFile(dest, buf);
+    return { filename, status: 'ok' };
+  } catch (err) {
+    if (attempt < 3) {
+      await new Promise((r) => setTimeout(r, 500 * attempt));
+      return downloadOne(filename, attempt + 1);
+    }
+    return { filename, status: 'fail', error: err.message };
+  }
+}
+
+async function downloadImages(db) {
+  await mkdir(IMAGES_DIR, { recursive: true });
+  const queue = [];
+  for (const q of Object.values(db.questions)) {
+    if (q.image) queue.push(q.image);
+  }
+  console.log(`Downloading ${queue.length} images (8 concurrent)...`);
+  const failures = [];
+  let done = 0;
+  let next = 0;
+  const CONCURRENCY = 8;
+
+  async function worker() {
+    while (true) {
+      const i = next++;
+      if (i >= queue.length) return;
+      const r = await downloadOne(queue[i]);
+      done++;
+      if (r.status === 'fail') failures.push(`${r.filename}\t${r.error}`);
+      if (done % 100 === 0 || done === queue.length) {
+        process.stdout.write(`\r  ${done}/${queue.length}`);
+      }
+    }
+  }
+
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  process.stdout.write('\n');
+
+  if (failures.length) {
+    await writeFile(join(DATA_DIR, '_failed_images.txt'), failures.join('\n') + '\n', 'utf8');
+    console.log(`  ${failures.length} failures logged to data/_failed_images.txt`);
+  } else {
+    console.log('  all images downloaded');
+  }
+}
+
 async function main() {
   console.log('Fetching demo token...');
   const token = await fetchDemoToken();
@@ -123,6 +183,9 @@ async function main() {
   await writeFile(join(DATA_DIR, 'db.json'), JSON.stringify(db, null, 2), 'utf8');
   const qCount = Object.keys(db.questions).length;
   console.log(`  themes=${db.themes.length} questions=${qCount} dropped=${dropped}`);
+
+  await downloadImages(db);
+  console.log('Done.');
 }
 
 main().catch((err) => {
