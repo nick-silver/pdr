@@ -1,5 +1,7 @@
 // js/quiz.js — pure quiz logic. No DOM, no storage, no network.
 
+export const EXAM_PASS_THRESHOLD = 18; // ≥18/20 to pass
+
 function shuffle(arr) {
   const a = arr.slice();
   for (let i = a.length - 1; i > 0; i--) {

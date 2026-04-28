@@ -1,6 +1,6 @@
 // js/render.js — DOM rendering helpers. The only place that builds HTML.
 
-import { getDb, getQuestion, getTheme, imageUrl } from './db.js';
+import { getDb, getQuestion, imageUrl } from './db.js';
 
 const SCREENS = ['loading', 'error', 'home', 'themes', 'quiz', 'results', 'browse', 'settings', 'stats'];
 

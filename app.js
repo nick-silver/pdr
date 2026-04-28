@@ -1,7 +1,7 @@
 // app.js — entry point. Wires screens and user actions.
 
 import { loadDb, getDb } from './js/db.js';
-import { newQuiz, pickRandom, score, retryWrong } from './js/quiz.js';
+import { newQuiz, pickRandom, score, retryWrong, EXAM_PASS_THRESHOLD } from './js/quiz.js';
 import { gradeCard, pickSession } from './js/srs.js';
 import {
   computeKpis, boxDistribution, themeStats, heatmapBuckets, getHomeData,
@@ -16,13 +16,11 @@ import {
 import * as ui from './js/render.js';
 
 const HEATMAP_DAYS = 14;
-const EXAM_PASS_THRESHOLD = 18;
 
 let state = {
   quiz: null,
   idx: 0,
   timerId: null,
-  pendingGradeQid: null, // qid waiting for hard/good/easy click
 };
 
 function allQids() {
@@ -100,11 +98,9 @@ function onAnswer(qid, answerId) {
         ui.showFeedback(qid, answerId);
         document.getElementById('quiz-next').onclick = advance;
       } else {
-        state.pendingGradeQid = qid;
         ui.showFeedback(qid, answerId, {
           onGrade: (grade) => {
             recordReview(qid, grade);
-            state.pendingGradeQid = null;
             advance();
           },
         });
