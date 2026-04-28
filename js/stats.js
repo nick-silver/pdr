@@ -138,3 +138,36 @@ function bucketOf(total) {
   if (total < 80) return 3;
   return 4;
 }
+
+/**
+ * Compute hero-card data for the home screen.
+ *
+ * @param {object} args
+ * @param {Object<string,{box:number,dueAt:number}>} args.cards
+ * @param {number[]} args.allQids
+ * @param {number} args.totalQuestions
+ * @param {Object<string,{newCount:number,reviewCount:number,correctCount:number}>} args.daily
+ * @param {string} args.today
+ * @param {number} args.now
+ * @param {number} args.dailyNewCap
+ * @returns {{dueCount:number,newCount:number,readiness:number|null}}
+ */
+export function getHomeData({
+  cards, allQids, totalQuestions, daily, today, now, dailyNewCap,
+}) {
+  let dueCount = 0;
+  for (const k of Object.keys(cards)) {
+    if (cards[k].dueAt <= now) dueCount += 1;
+  }
+
+  const newAvailable = allQids.reduce(
+    (n, qid) => (Object.prototype.hasOwnProperty.call(cards, String(qid)) ? n : n + 1),
+    0,
+  );
+  const newToday = (daily[today]?.newCount) || 0;
+  const newSlots = Math.max(0, dailyNewCap - newToday);
+  const newCount = Math.min(newSlots, newAvailable);
+
+  const k = computeKpis({ cards, history: [], daily, totalQuestions, today });
+  return { dueCount, newCount, readiness: k.readiness };
+}

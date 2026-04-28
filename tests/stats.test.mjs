@@ -157,3 +157,38 @@ test('heatmapBuckets exposes correct count and total', () => {
   assert.equal(out[0].total, 10);
   assert.equal(out[0].correct, 8);
 });
+
+import { getHomeData } from '../js/stats.js';
+
+test('getHomeData reports dueCount, newCount (capped), readiness', () => {
+  const cards = {
+    10: { box: 1, dueAt: 1 },           // due
+    11: { box: 5, dueAt: 9999999999999 }, // not due
+  };
+  const allQids = [10, 11, 12, 13, 14, 15]; // 4 new available
+  const daily = { '2026-04-29': { newCount: 1, reviewCount: 0, correctCount: 1 } };
+  const out = getHomeData({
+    cards, allQids, totalQuestions: 6, daily, today: '2026-04-29',
+    now: 100, dailyNewCap: 3,
+  });
+  assert.equal(out.dueCount, 1);
+  assert.equal(out.newCount, 2); // cap=3 minus newToday=1
+  // readiness with 2 cards (box 1, box 5) = (1+5)/10 = 0.6
+  assert.equal(out.readiness, 0.6);
+});
+
+test('getHomeData newCount clamped to available new', () => {
+  const out = getHomeData({
+    cards: {}, allQids: [1, 2], totalQuestions: 2,
+    daily: {}, today: '2026-04-29', now: 0, dailyNewCap: 100,
+  });
+  assert.equal(out.newCount, 2);
+});
+
+test('getHomeData readiness null when no cards', () => {
+  const out = getHomeData({
+    cards: {}, allQids: [1], totalQuestions: 1,
+    daily: {}, today: '2026-04-29', now: 0, dailyNewCap: 5,
+  });
+  assert.equal(out.readiness, null);
+});
