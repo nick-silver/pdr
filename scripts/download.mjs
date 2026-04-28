@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// PDR Trainer — data downloader.
+// Usage: node scripts/download.mjs
+
 import { mkdir, writeFile, access } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -36,14 +39,26 @@ async function apiGet(path, token) {
 
 function stripExplanation(s) {
   if (!s) return '';
-  // Remove `#(youtube_url)` markers; keep the rest as-is.
   return s.replace(/#\([^)]*\)/g, '').trim();
+}
+
+// Detect image extension from a base64-encoded payload.
+// Returns 'jpg' | 'png' | 'gif' | null (null = empty or unknown).
+function detectExt(picture) {
+  if (typeof picture !== 'string' || picture.length === 0) return null;
+  if (picture.startsWith('/9j/')) return 'jpg';
+  if (picture.startsWith('iVBOR')) return 'png';
+  if (picture.startsWith('R0lGOD')) return 'gif';
+  return null;
+}
+
+function imageFilename(qid, ext) {
+  return ext ? `QNS_${qid}.${ext}` : null;
 }
 
 function buildDb(visible, master) {
   const visibleIds = new Set(visible.map((t) => t.id));
 
-  // Index answers by questionId, sorted by order.
   const answersByQ = new Map();
   for (const a of master.answers) {
     if (!answersByQ.has(a.questionId)) answersByQ.set(a.questionId, []);
@@ -54,8 +69,9 @@ function buildDb(visible, master) {
   }
 
   const questions = {};
-  const themeQuestionIds = new Map(); // themeId -> qid[]
+  const themeQuestionIds = new Map();
   let dropped = 0;
+  let unknownExt = 0;
 
   for (const q of master.questions) {
     if (!visibleIds.has(q.topicId)) continue;
@@ -70,11 +86,13 @@ function buildDb(visible, master) {
       dropped++;
       continue;
     }
+    const ext = detectExt(q.picture);
+    if (q.picture && !ext) unknownExt++;
     questions[q.id] = {
       themeId: q.topicId,
       text: q.name?.uk ?? '',
       explanation: stripExplanation(q.explanation?.uk ?? ''),
-      image: q.picture ? `QNS_${q.id}.jpg` : null,
+      image: imageFilename(q.id, ext),
       answers,
     };
     if (!themeQuestionIds.has(q.topicId)) themeQuestionIds.set(q.topicId, []);
@@ -88,11 +106,7 @@ function buildDb(visible, master) {
       name: t.name?.uk ?? '',
       questionIds: themeQuestionIds.get(t.id) ?? [],
     }))
-    .sort((a, b) => {
-      const an = parseFloat(a.number);
-      const bn = parseFloat(b.number);
-      return an - bn;
-    });
+    .sort((a, b) => parseFloat(a.number) - parseFloat(b.number));
 
   return {
     db: {
@@ -102,67 +116,33 @@ function buildDb(visible, master) {
       questions,
     },
     dropped,
+    unknownExt,
   };
 }
-
-const IMAGE_BASE = 'https://web.testpdr.com/storage/questions/';
 
 async function exists(p) {
   try { await access(p); return true; } catch { return false; }
 }
 
-async function downloadOne(filename, attempt = 1) {
-  const dest = join(IMAGES_DIR, filename);
-  if (await exists(dest)) return { filename, status: 'skip' };
-  try {
-    const res = await fetch(IMAGE_BASE + filename, { headers: { 'User-Agent': UA } });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    await writeFile(dest, buf);
-    return { filename, status: 'ok' };
-  } catch (err) {
-    if (attempt < 3) {
-      await new Promise((r) => setTimeout(r, 500 * attempt));
-      return downloadOne(filename, attempt + 1);
-    }
-    return { filename, status: 'fail', error: err.message };
-  }
-}
-
-async function downloadImages(db) {
+async function writeImages(master, db) {
   await mkdir(IMAGES_DIR, { recursive: true });
-  const queue = [];
-  for (const q of Object.values(db.questions)) {
-    if (q.image) queue.push(q.image);
+  const visibleQids = new Set(Object.keys(db.questions).map(Number));
+  let written = 0;
+  let skipped = 0;
+  let total = 0;
+  for (const q of master.questions) {
+    if (!visibleQids.has(q.id)) continue;
+    const ext = detectExt(q.picture);
+    if (!ext) continue;
+    total++;
+    const dest = join(IMAGES_DIR, `QNS_${q.id}.${ext}`);
+    if (await exists(dest)) { skipped++; continue; }
+    await writeFile(dest, Buffer.from(q.picture, 'base64'));
+    written++;
+    if (written % 100 === 0) process.stdout.write(`\r  decoded ${written}/${total - skipped}`);
   }
-  console.log(`Downloading ${queue.length} images (8 concurrent)...`);
-  const failures = [];
-  let done = 0;
-  let next = 0;
-  const CONCURRENCY = 8;
-
-  async function worker() {
-    while (true) {
-      const i = next++;
-      if (i >= queue.length) return;
-      const r = await downloadOne(queue[i]);
-      done++;
-      if (r.status === 'fail') failures.push(`${r.filename}\t${r.error}`);
-      if (done % 100 === 0 || done === queue.length) {
-        process.stdout.write(`\r  ${done}/${queue.length}`);
-      }
-    }
-  }
-
-  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
-  process.stdout.write('\n');
-
-  if (failures.length) {
-    await writeFile(join(DATA_DIR, '_failed_images.txt'), failures.join('\n') + '\n', 'utf8');
-    console.log(`  ${failures.length} failures logged to data/_failed_images.txt`);
-  } else {
-    console.log('  all images downloaded');
-  }
+  if (written > 0) process.stdout.write('\n');
+  console.log(`  images: ${total} referenced, ${written} decoded, ${skipped} already on disk`);
 }
 
 async function main() {
@@ -178,13 +158,15 @@ async function main() {
   console.log(`  topics=${master.topics?.length} questions=${master.questions?.length} answers=${master.answers?.length}`);
 
   console.log('Building db.json...');
-  const { db, dropped } = buildDb(visible, master);
+  const { db, dropped, unknownExt } = buildDb(visible, master);
   await mkdir(DATA_DIR, { recursive: true });
   await writeFile(join(DATA_DIR, 'db.json'), JSON.stringify(db, null, 2), 'utf8');
   const qCount = Object.keys(db.questions).length;
-  console.log(`  themes=${db.themes.length} questions=${qCount} dropped=${dropped}`);
+  console.log(`  themes=${db.themes.length} questions=${qCount} dropped=${dropped} unknownExt=${unknownExt}`);
 
-  await downloadImages(db);
+  console.log('Writing images from master dump...');
+  await writeImages(master, db);
+
   console.log('Done.');
 }
 
