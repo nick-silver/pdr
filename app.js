@@ -2,32 +2,76 @@
 
 import { loadDb, getDb } from './js/db.js';
 import { newQuiz, pickRandom, score, retryWrong } from './js/quiz.js';
+import { gradeCard, pickSession } from './js/srs.js';
+import {
+  computeKpis, boxDistribution, themeStats, heatmapBuckets, getHomeData,
+} from './js/stats.js';
 import {
   getMistakes, addMistakes, removeMistakes, clearMistakes,
   getSettings, saveSettings,
+  getCards, saveCard, getHistory, appendHistory,
+  getExams, appendExam, getDaily, incrementDaily, todayKey,
+  runMigrationV2,
 } from './js/storage.js';
 import * as ui from './js/render.js';
+
+const HEATMAP_DAYS = 14;
+const EXAM_PASS_THRESHOLD = 18;
 
 let state = {
   quiz: null,
   idx: 0,
   timerId: null,
+  pendingGradeQid: null, // qid waiting for hard/good/easy click
 };
+
+function allQids() {
+  const out = [];
+  for (const t of getDb().themes) out.push(...t.questionIds);
+  return out;
+}
 
 function go(screen) {
   switch (screen) {
-    case 'home':
-      ui.renderHome({ hasMistakes: getMistakes().length > 0 });
+    case 'home': {
+      const s = getSettings();
+      const hero = getHomeData({
+        cards: getCards(),
+        allQids: allQids(),
+        totalQuestions: allQids().length,
+        daily: getDaily(),
+        today: todayKey(),
+        now: Date.now(),
+        dailyNewCap: s.dailyNewCap,
+      });
+      ui.renderHome({ hasMistakes: getMistakes().length > 0, hero });
       break;
+    }
     case 'themes':
       ui.renderThemePicker(getSettings().selectedThemeIds);
       break;
     case 'browse':
-      ui.renderBrowse();
+      ui.renderBrowse({ cards: getCards(), history: getHistory() });
       break;
     case 'settings':
       ui.renderSettings(getSettings());
       break;
+    case 'stats': {
+      const cards = getCards();
+      const history = getHistory();
+      const daily = getDaily();
+      const today = todayKey();
+      const total = allQids().length;
+      ui.renderStats({
+        kpis: computeKpis({ cards, history, daily, totalQuestions: total, today }),
+        boxes: boxDistribution(cards),
+        heatmap: heatmapBuckets({ daily, today, days: HEATMAP_DAYS }),
+        themes: themeStats({ cards, history, db: getDb() }),
+        exams: getExams(),
+        today,
+      });
+      break;
+    }
   }
 }
 
@@ -42,14 +86,54 @@ function showCurrent() {
   ui.renderQuestion(state.quiz, state.idx, { onAnswer });
 }
 
-function onAnswer(qid, answerId, btn) {
+function onAnswer(qid, answerId) {
   state.quiz.userAnswers[qid] = answerId;
-  if (state.quiz.mode === 'training') {
-    ui.showFeedback(qid, answerId);
-    document.getElementById('quiz-next').onclick = advance;
+  if (state.quiz.mode === 'training' || state.quiz.mode === 'review') {
+    const q = getDb().questions[qid];
+    const correctAns = q.answers.find((a) => a.correct);
+    const wasCorrect = answerId === correctAns.id;
+
+    if (state.quiz.mode === 'review') {
+      // Auto-grade wrongs immediately; correct waits for hard/good/easy
+      if (!wasCorrect) {
+        recordReview(qid, 'wrong');
+        ui.showFeedback(qid, answerId);
+        document.getElementById('quiz-next').onclick = advance;
+      } else {
+        state.pendingGradeQid = qid;
+        ui.showFeedback(qid, answerId, {
+          onGrade: (grade) => {
+            recordReview(qid, grade);
+            state.pendingGradeQid = null;
+            advance();
+          },
+        });
+      }
+    } else {
+      // training mode (no SRS effects)
+      ui.showFeedback(qid, answerId);
+      document.getElementById('quiz-next').onclick = advance;
+    }
   } else {
+    // exam mode: silent advance
     advance();
   }
+}
+
+function recordReview(qid, result) {
+  const cards = getCards();
+  const isNew = !cards[String(qid)];
+  const cur = cards[String(qid)] || {
+    box: 1, dueAt: 0, lastSeen: 0, reps: 0, wrongCount: 0,
+  };
+  const next = gradeCard(cur, result, Date.now());
+  saveCard(qid, next);
+  appendHistory({ ts: Date.now(), qid, result });
+  incrementDaily(todayKey(), {
+    newCount: isNew ? 1 : 0,
+    reviewCount: isNew ? 0 : 1,
+    correctCount: result === 'wrong' ? 0 : 1,
+  });
 }
 
 function advance() {
@@ -62,10 +146,21 @@ function finishQuiz() {
   stopTimer();
   const db = getDb();
   const r = score(state.quiz, db);
+  // Legacy mistakes list (preserves existing "Помилки" button)
   if (r.wrongIds.length) addMistakes(r.wrongIds);
-  // remove correctly answered ones from the mistakes list
   const correctIds = state.quiz.questionIds.filter((id) => !r.wrongIds.includes(id));
   if (correctIds.length) removeMistakes(correctIds);
+  // Record exam result
+  if (state.quiz.mode === 'exam') {
+    const durationSec = Math.floor((Date.now() - state.quiz.startedAt) / 1000);
+    appendExam({
+      ts: Date.now(),
+      score: r.correct,
+      total: r.total,
+      durationSec,
+      passed: r.correct >= EXAM_PASS_THRESHOLD,
+    });
+  }
   ui.renderResults(r, db);
   state.lastWrong = r.wrongIds;
 }
@@ -89,9 +184,26 @@ function stopTimer() {
   ui.hideTimer();
 }
 
-function handleAction(action) {
+function startReview() {
   const s = getSettings();
+  const cards = getCards();
+  const today = todayKey();
+  const newToday = (getDaily()[today]?.newCount) || 0;
+  const qids = pickSession({
+    cards, allQids: allQids(), now: Date.now(),
+    dailyNewCap: s.dailyNewCap, newToday, sessionMax: s.sessionMax,
+  });
+  if (qids.length === 0) return;
+  state.quiz = { questionIds: qids, userAnswers: {}, mode: 'review', startedAt: Date.now() };
+  state.idx = 0;
+  showCurrent();
+}
+
+function handleAction(action) {
   switch (action) {
+    case 'review':
+      startReview();
+      break;
     case 'random20':
       startQuiz(pickRandom(getDb(), null, 20), 'training');
       break;
@@ -130,6 +242,9 @@ function handleAction(action) {
     case 'settings':
       go('settings');
       break;
+    case 'stats':
+      go('stats');
+      break;
     case 'clear-mistakes':
       if (confirm('Очистити список помилок?')) {
         clearMistakes();
@@ -152,7 +267,7 @@ function handleAction(action) {
 function bindEvents() {
   document.body.addEventListener('click', (e) => {
     const t = e.target.closest('[data-action]');
-    if (t) handleAction(t.dataset.action);
+    if (t && !t.hasAttribute('aria-disabled')) handleAction(t.dataset.action);
   });
   document.getElementById('home-link').addEventListener('click', (e) => {
     e.preventDefault(); handleAction('home');
@@ -170,6 +285,7 @@ async function init() {
   bindEvents();
   try {
     await loadDb();
+    runMigrationV2();
     go('home');
   } catch (e) {
     ui.showError(e.message);
