@@ -62,3 +62,79 @@ function prevDate(ymd) {
   d.setUTCDate(d.getUTCDate() - 1);
   return d.toISOString().slice(0, 10);
 }
+
+/**
+ * @param {object} args
+ * @param {Object<string,{box:number}>} args.cards
+ * @param {{ts:number,qid:number,result:string}[]} args.history
+ * @param {{themes:any[],questions:object}} args.db
+ * @returns {Array<{themeId:number,number:string,name:string,seen:number,totalInTheme:number,accuracy:number|null,weakCount:number}>}
+ */
+export function themeStats({ cards, history, db }) {
+  // Pre-index: which theme does each qid belong to?
+  const qidToTheme = new Map();
+  for (const t of db.themes) {
+    for (const qid of t.questionIds) qidToTheme.set(qid, t.id);
+  }
+
+  const rows = [];
+  for (const t of db.themes) {
+    let seen = 0;
+    let weakCount = 0;
+    for (const qid of t.questionIds) {
+      const c = cards[qid];
+      if (c) {
+        seen += 1;
+        if (c.box <= 2) weakCount += 1;
+      }
+    }
+
+    let answers = 0;
+    let correct = 0;
+    for (const h of history) {
+      if (qidToTheme.get(h.qid) === t.id) {
+        answers += 1;
+        if (h.result !== 'wrong') correct += 1;
+      }
+    }
+    const accuracy = answers === 0 ? null : correct / answers;
+
+    rows.push({
+      themeId: t.id,
+      number: t.number,
+      name: t.name,
+      seen,
+      totalInTheme: t.questionIds.length,
+      accuracy,
+      weakCount,
+    });
+  }
+  return rows;
+}
+
+/**
+ * @param {object} args
+ * @param {Object<string,{newCount:number,reviewCount:number,correctCount:number}>} args.daily
+ * @param {string} args.today  YYYY-MM-DD
+ * @param {number} args.days   how many days back (inclusive of today)
+ * @returns {Array<{date:string,total:number,correct:number,bucket:0|1|2|3|4}>}
+ */
+export function heatmapBuckets({ daily, today, days }) {
+  const out = [];
+  let cursor = today;
+  for (let i = 0; i < days; i++) {
+    const d = daily[cursor] || { newCount: 0, reviewCount: 0, correctCount: 0 };
+    const total = d.newCount + d.reviewCount;
+    out.push({ date: cursor, total, correct: d.correctCount, bucket: bucketOf(total) });
+    cursor = prevDate(cursor);
+  }
+  return out.reverse(); // oldest first
+}
+
+function bucketOf(total) {
+  if (total === 0) return 0;
+  if (total < 10) return 1;
+  if (total < 30) return 2;
+  if (total < 80) return 3;
+  return 4;
+}
