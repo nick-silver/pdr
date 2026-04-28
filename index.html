@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="uk">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>ПДР Тренер</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <header>
+    <h1><a href="#" id="home-link">ПДР Тренер</a></h1>
+    <div id="timer" class="hidden"></div>
+  </header>
+
+  <main id="app">
+    <section id="screen-loading"><p>Завантаження…</p></section>
+
+    <section id="screen-error" class="hidden">
+      <h2>Помилка</h2>
+      <pre id="error-msg"></pre>
+    </section>
+
+    <section id="screen-home" class="hidden">
+      <button data-action="random20">Випадкові 20 питань (усі теми)</button>
+      <button data-action="exam">Іспит (20, з таймером)</button>
+      <button data-action="pick-themes">Обрати теми</button>
+      <button data-action="mistakes" id="btn-mistakes">Робота над помилками</button>
+      <button data-action="browse">Переглянути теми</button>
+      <button data-action="settings">Налаштування</button>
+    </section>
+
+    <section id="screen-themes" class="hidden">
+      <h2>Оберіть теми</h2>
+      <div class="row">
+        <button data-action="themes-all">Обрати всі</button>
+        <button data-action="themes-none">Очистити</button>
+      </div>
+      <div id="theme-list"></div>
+      <button data-action="themes-start" class="primary">Почати</button>
+    </section>
+
+    <section id="screen-quiz" class="hidden">
+      <div id="quiz-progress"></div>
+      <div id="quiz-question"></div>
+      <div id="quiz-answers"></div>
+      <div id="quiz-feedback" class="hidden"></div>
+      <button id="quiz-next" class="hidden primary">Далі</button>
+    </section>
+
+    <section id="screen-results" class="hidden">
+      <h2>Результат</h2>
+      <div id="results-score"></div>
+      <div id="results-wrong"></div>
+      <div class="row">
+        <button data-action="retry-wrong" id="btn-retry-wrong">Повторити з помилками</button>
+        <button data-action="new-random">Новий тест</button>
+        <button data-action="home">На головну</button>
+      </div>
+    </section>
+
+    <section id="screen-browse" class="hidden">
+      <h2>Перегляд тем</h2>
+      <div id="browse-content"></div>
+      <button data-action="home">Назад</button>
+    </section>
+
+    <section id="screen-settings" class="hidden">
+      <h2>Налаштування</h2>
+      <label><input type="checkbox" id="set-timer-enabled" /> Таймер у режимі іспиту</label>
+      <label>Тривалість іспиту (хв):
+        <input type="number" id="set-timer-min" min="1" max="120" />
+      </label>
+      <button data-action="clear-mistakes">Очистити список помилок</button>
+      <button data-action="home">Назад</button>
+    </section>
+  </main>
+
+  <script type="module" src="app.js"></script>
+</body>
+</html>
