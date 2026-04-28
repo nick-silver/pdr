@@ -34,6 +34,77 @@ async function apiGet(path, token) {
   return j.data;
 }
 
+function stripExplanation(s) {
+  if (!s) return '';
+  // Remove `#(youtube_url)` markers; keep the rest as-is.
+  return s.replace(/#\([^)]*\)/g, '').trim();
+}
+
+function buildDb(visible, master) {
+  const visibleIds = new Set(visible.map((t) => t.id));
+
+  // Index answers by questionId, sorted by order.
+  const answersByQ = new Map();
+  for (const a of master.answers) {
+    if (!answersByQ.has(a.questionId)) answersByQ.set(a.questionId, []);
+    answersByQ.get(a.questionId).push(a);
+  }
+  for (const list of answersByQ.values()) {
+    list.sort((x, y) => (x.order ?? 0) - (y.order ?? 0));
+  }
+
+  const questions = {};
+  const themeQuestionIds = new Map(); // themeId -> qid[]
+  let dropped = 0;
+
+  for (const q of master.questions) {
+    if (!visibleIds.has(q.topicId)) continue;
+    const rawAnswers = answersByQ.get(q.id) ?? [];
+    const answers = rawAnswers.map((a) => ({
+      id: a.id,
+      text: a.name?.uk ?? '',
+      correct: a.correct === 1,
+    }));
+    const correctCount = answers.filter((a) => a.correct).length;
+    if (answers.length < 2 || correctCount < 1) {
+      dropped++;
+      continue;
+    }
+    questions[q.id] = {
+      themeId: q.topicId,
+      text: q.name?.uk ?? '',
+      explanation: stripExplanation(q.explanation?.uk ?? ''),
+      image: q.picture ? `QNS_${q.id}.jpg` : null,
+      answers,
+    };
+    if (!themeQuestionIds.has(q.topicId)) themeQuestionIds.set(q.topicId, []);
+    themeQuestionIds.get(q.topicId).push(q.id);
+  }
+
+  const themes = visible
+    .map((t) => ({
+      id: t.id,
+      number: String(t.number),
+      name: t.name?.uk ?? '',
+      questionIds: themeQuestionIds.get(t.id) ?? [],
+    }))
+    .sort((a, b) => {
+      const an = parseFloat(a.number);
+      const bn = parseFloat(b.number);
+      return an - bn;
+    });
+
+  return {
+    db: {
+      version: 1,
+      generatedAt: new Date().toISOString(),
+      themes,
+      questions,
+    },
+    dropped,
+  };
+}
+
 async function main() {
   console.log('Fetching demo token...');
   const token = await fetchDemoToken();
@@ -45,6 +116,13 @@ async function main() {
   console.log('Fetching master question dump (this is ~37 MB)...');
   const master = await apiGet('/questions', token);
   console.log(`  topics=${master.topics?.length} questions=${master.questions?.length} answers=${master.answers?.length}`);
+
+  console.log('Building db.json...');
+  const { db, dropped } = buildDb(visible, master);
+  await mkdir(DATA_DIR, { recursive: true });
+  await writeFile(join(DATA_DIR, 'db.json'), JSON.stringify(db, null, 2), 'utf8');
+  const qCount = Object.keys(db.questions).length;
+  console.log(`  themes=${db.themes.length} questions=${qCount} dropped=${dropped}`);
 }
 
 main().catch((err) => {
