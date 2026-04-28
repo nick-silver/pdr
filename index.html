@@ -21,11 +21,21 @@
     </section>
 
     <section id="screen-home" class="hidden">
-      <button data-action="random20">Випадкові 20 питань (усі теми)</button>
-      <button data-action="exam">Іспит (20, з таймером)</button>
-      <button data-action="pick-themes">Обрати теми</button>
-      <button data-action="mistakes" id="btn-mistakes">Робота над помилками</button>
-      <button data-action="browse">Переглянути теми</button>
+      <div id="home-hero" class="hero-card" data-action="review">
+        <div class="hero-label">На сьогодні</div>
+        <div class="hero-main" id="hero-main">—</div>
+        <div class="hero-sub" id="hero-sub"></div>
+      </div>
+      <div class="grid-2">
+        <button data-action="random20">Випадкові 20</button>
+        <button data-action="exam">Іспит</button>
+        <button data-action="pick-themes">Обрати теми</button>
+        <button data-action="mistakes" id="btn-mistakes">Помилки</button>
+      </div>
+      <div class="grid-2">
+        <button data-action="stats">Статистика</button>
+        <button data-action="browse">Переглянути теми</button>
+      </div>
       <button data-action="settings">Налаштування</button>
     </section>
 
@@ -44,6 +54,14 @@
       <div id="quiz-question"></div>
       <div id="quiz-answers"></div>
       <div id="quiz-feedback" class="hidden"></div>
+      <div id="quiz-grading" class="hidden">
+        <div class="grading-label">Як було?</div>
+        <div class="row">
+          <button data-grade="hard">Складно</button>
+          <button data-grade="good" class="primary">Добре</button>
+          <button data-grade="easy">Легко</button>
+        </div>
+      </div>
       <button id="quiz-next" class="hidden primary">Далі</button>
     </section>
 
@@ -61,6 +79,30 @@
     <section id="screen-browse" class="hidden">
       <h2>Перегляд тем</h2>
       <div id="browse-content"></div>
+      <button data-action="home">Назад</button>
+    </section>
+
+    <section id="screen-stats" class="hidden">
+      <h2>Статистика</h2>
+      <div id="stats-kpis" class="kpi-row"></div>
+      <h4 class="stats-h">Розподіл по boxes</h4>
+      <div id="stats-boxbar" class="box-bar"></div>
+      <div class="box-legend"><span>1 (10хв)</span><span>2 (1д)</span><span>3 (2д)</span><span>4 (4д)</span><span>5 (7д)</span></div>
+      <h4 class="stats-h">Активність (14 днів)</h4>
+      <div id="stats-heatmap" class="heatmap"></div>
+      <div class="hm-legend">
+        <span>менше</span>
+        <div class="hm-day hm-0"></div>
+        <div class="hm-day hm-1"></div>
+        <div class="hm-day hm-2"></div>
+        <div class="hm-day hm-3"></div>
+        <div class="hm-day hm-4"></div>
+        <span>більше</span>
+      </div>
+      <h4 class="stats-h">Слабкі теми</h4>
+      <div id="stats-themes"></div>
+      <h4 class="stats-h">Останні іспити</h4>
+      <div id="stats-exams"></div>
       <button data-action="home">Назад</button>
     </section>
 
