@@ -337,3 +337,19 @@ export function setBackupMessage(text, kind = '') {
 export function openBackupFilePicker() {
   document.getElementById('backup-file').click();
 }
+
+export function setOfflineStatus(text) {
+  document.getElementById('offline-status').textContent = text || '';
+}
+
+export function setOfflineProgress({ done, total, failed }) {
+  const p = document.getElementById('offline-progress');
+  p.classList.remove('hidden');
+  p.max = total || 1;
+  p.value = done;
+  setOfflineStatus(`Завантаження: ${done} / ${total}${failed ? ` (помилок: ${failed})` : ''}`);
+}
+
+export function hideOfflineProgress() {
+  document.getElementById('offline-progress').classList.add('hidden');
+}

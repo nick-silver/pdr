@@ -244,3 +244,4 @@ table.themes tr:hover td { background: #f5f5f5; }
 .settings-msg { font-size: 0.85rem; color: var(--muted); min-height: 1.2em; margin-top: 6px; }
 .settings-msg.error { color: var(--wrong); }
 .settings-msg.ok { color: var(--correct); }
+#offline-progress { width: 100%; margin-top: 8px; }

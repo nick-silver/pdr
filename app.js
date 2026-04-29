@@ -16,6 +16,7 @@ import {
 import * as ui from './js/render.js';
 import { exportToFile, importFromFile, applyImport } from './js/backup.js';
 import * as pwa from './js/pwa.js';
+import { installOfflinePack, clearOfflinePack, getOfflinePackStatus } from './js/pwa.js';
 
 const HEATMAP_DAYS = 14;
 
@@ -29,6 +30,23 @@ function allQids() {
   const out = [];
   for (const t of getDb().themes) out.push(...t.questionIds);
   return out;
+}
+
+async function refreshOfflineStatus() {
+  try {
+    const s = await getOfflinePackStatus();
+    if (!s.supported) {
+      ui.setOfflineStatus('Кешування не підтримується у цьому браузері');
+      return;
+    }
+    ui.setOfflineStatus(
+      s.count === 0
+        ? `Офлайн-пак: не завантажено (${s.totalImages} зображень)`
+        : `Офлайн-пак: ${s.count} / ${s.totalImages} зображень`,
+    );
+  } catch (e) {
+    ui.setOfflineStatus(`Помилка: ${e.message}`);
+  }
 }
 
 function go(screen) {
@@ -55,6 +73,7 @@ function go(screen) {
       break;
     case 'settings':
       ui.renderSettings(getSettings());
+      refreshOfflineStatus();
       break;
     case 'stats': {
       const cards = getCards();
@@ -266,6 +285,26 @@ function handleAction(action) {
     case 'backup-import':
       ui.setBackupMessage('');
       ui.openBackupFilePicker();
+      break;
+    case 'offline-install':
+      (async () => {
+        try {
+          await installOfflinePack({ onProgress: ui.setOfflineProgress });
+          ui.hideOfflineProgress();
+          await refreshOfflineStatus();
+        } catch (e) {
+          ui.hideOfflineProgress();
+          ui.setOfflineStatus(`Помилка: ${e.message}`);
+        }
+      })();
+      break;
+    case 'offline-clear':
+      if (confirm('Очистити офлайн-пак?')) {
+        (async () => {
+          await clearOfflinePack();
+          await refreshOfflineStatus();
+        })();
+      }
       break;
     case 'home':
       stopTimer();

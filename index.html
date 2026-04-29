@@ -119,6 +119,14 @@
       </label>
       <button data-action="clear-mistakes">Очистити список помилок</button>
 
+      <h3 class="settings-h">Офлайн</h3>
+      <div id="offline-status" class="settings-msg" aria-live="polite">—</div>
+      <div class="row">
+        <button data-action="offline-install">Завантажити офлайн-пак</button>
+        <button data-action="offline-clear">Очистити</button>
+      </div>
+      <progress id="offline-progress" class="hidden" value="0" max="1"></progress>
+
       <h3 class="settings-h">Резервна копія</h3>
       <div class="row">
         <button data-action="backup-export">Експортувати</button>
