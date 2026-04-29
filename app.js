@@ -16,7 +16,7 @@ import {
 import * as ui from './js/render.js';
 import { exportToFile, importFromFile, applyImport } from './js/backup.js';
 import * as pwa from './js/pwa.js';
-import { installOfflinePack, clearOfflinePack, getOfflinePackStatus } from './js/pwa.js';
+import { installOfflinePack, clearOfflinePack, getOfflinePackStatus, clearShellCache } from './js/pwa.js';
 
 const HEATMAP_DAYS = 14;
 
@@ -289,9 +289,15 @@ function handleAction(action) {
     case 'offline-install':
       (async () => {
         try {
-          await installOfflinePack({ onProgress: ui.setOfflineProgress });
+          const result = await installOfflinePack({ onProgress: ui.setOfflineProgress });
           ui.hideOfflineProgress();
-          await refreshOfflineStatus();
+          if (result.failed > 0) {
+            ui.setOfflineStatus(
+              `Завантажено ${result.done} з ${result.total} (помилок: ${result.failed}). Спробуйте ще раз.`,
+            );
+          } else {
+            await refreshOfflineStatus();
+          }
         } catch (e) {
           ui.hideOfflineProgress();
           ui.setOfflineStatus(`Помилка: ${e.message}`);
@@ -303,6 +309,18 @@ function handleAction(action) {
         (async () => {
           await clearOfflinePack();
           await refreshOfflineStatus();
+        })();
+      }
+      break;
+    case 'shell-reset':
+      if (confirm('Скинути кеш оболонки та перезавантажити? Завантажений офлайн-пак збережеться.')) {
+        (async () => {
+          try {
+            await clearShellCache();
+            location.reload();
+          } catch (e) {
+            ui.setOfflineStatus(`Помилка: ${e.message}`);
+          }
         })();
       }
       break;

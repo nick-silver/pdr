@@ -1,7 +1,13 @@
 // sw.js — service worker. Two named caches.
-// Bump versions to invalidate.
+//
+// IMPORTANT: When you change SHELL_URLS or ship any update to a shell file
+// (HTML/CSS/JS/manifest), bump SHELL_CACHE (e.g. v1 → v2). Otherwise users
+// keep the old cached copy until they manually clear cache.
+//
+// ASSETS_CACHE holds /data/images/* and is invalidated only when its
+// version bumps; image bytes are immutable so this is rare.
 
-const SHELL_CACHE = 'pdr-shell-v1';
+const SHELL_CACHE = 'pdr-shell-v2';
 const ASSETS_CACHE = 'pdr-assets-v1';
 
 // Files that make up the app shell. Hardcoded list — update when files
@@ -23,7 +29,6 @@ const SHELL_URLS = [
   './data/db.json',
   './icons/icon-192.png',
   './icons/icon-512.png',
-  './icons/icon-maskable-512.png',
 ];
 
 self.addEventListener('install', (event) => {
