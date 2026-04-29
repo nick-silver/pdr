@@ -15,6 +15,7 @@ import {
 } from './js/storage.js';
 import * as ui from './js/render.js';
 import { exportToFile, importFromFile, applyImport } from './js/backup.js';
+import * as pwa from './js/pwa.js';
 
 const HEATMAP_DAYS = 14;
 
@@ -315,6 +316,7 @@ async function init() {
   try {
     await loadDb();
     runMigrationV2();
+    pwa.register();
     go('home');
   } catch (e) {
     ui.showError(e.message);
