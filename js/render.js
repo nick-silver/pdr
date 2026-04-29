@@ -326,3 +326,14 @@ function kpiCard(label, value, sub) {
   if (sub) k.append(el('div', { className: 'sub' }, sub));
   return k;
 }
+
+export function setBackupMessage(text, kind = '') {
+  const node = document.getElementById('backup-msg');
+  node.textContent = text || '';
+  node.classList.remove('error', 'ok');
+  if (kind) node.classList.add(kind);
+}
+
+export function openBackupFilePicker() {
+  document.getElementById('backup-file').click();
+}

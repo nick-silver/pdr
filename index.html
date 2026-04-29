@@ -113,6 +113,15 @@
         <input type="number" id="set-timer-min" min="1" max="120" />
       </label>
       <button data-action="clear-mistakes">Очистити список помилок</button>
+
+      <h3 class="settings-h">Резервна копія</h3>
+      <div class="row">
+        <button data-action="backup-export">Експортувати</button>
+        <button data-action="backup-import">Імпортувати</button>
+      </div>
+      <div id="backup-msg" class="settings-msg" aria-live="polite"></div>
+      <input type="file" id="backup-file" accept="application/json" hidden />
+
       <button data-action="home">Назад</button>
     </section>
   </main>

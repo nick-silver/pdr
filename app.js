@@ -14,6 +14,7 @@ import {
   runMigrationV2,
 } from './js/storage.js';
 import * as ui from './js/render.js';
+import { exportToFile, importFromFile, applyImport } from './js/backup.js';
 
 const HEATMAP_DAYS = 14;
 
@@ -253,6 +254,18 @@ function handleAction(action) {
     case 'new-random':
       startQuiz(pickRandom(getDb(), null, 20), 'training');
       break;
+    case 'backup-export':
+      try {
+        exportToFile();
+        ui.setBackupMessage('Файл збережено', 'ok');
+      } catch (e) {
+        ui.setBackupMessage(`Помилка: ${e.message}`, 'error');
+      }
+      break;
+    case 'backup-import':
+      ui.setBackupMessage('');
+      ui.openBackupFilePicker();
+      break;
     case 'home':
       stopTimer();
       go('home');
@@ -274,6 +287,26 @@ function bindEvents() {
   document.getElementById('set-timer-min').addEventListener('change', (e) => {
     const min = Math.max(1, Math.min(120, Number(e.target.value) || 20));
     saveSettings({ examTimerSec: min * 60 });
+  });
+  document.getElementById('backup-file').addEventListener('change', async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // allow re-selecting same file later
+    if (!file) return;
+    try {
+      const r = await importFromFile(file);
+      if (!r.ok) {
+        ui.setBackupMessage(`Невірний формат файлу: ${r.reason}`, 'error');
+        return;
+      }
+      if (!confirm('Замінити всі локальні дані з обраного файлу? Ця дія незворотна.')) {
+        ui.setBackupMessage('Імпорт скасовано');
+        return;
+      }
+      applyImport(r.data);
+      location.reload();
+    } catch (err) {
+      ui.setBackupMessage(`Помилка: ${err.message}`, 'error');
+    }
   });
 }
 
