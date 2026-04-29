@@ -53,3 +53,44 @@ export function validateImport(parsed) {
   };
   return { ok: true, data: filled };
 }
+
+// ---------- browser-only wrappers ----------
+
+function todayStamp(d = new Date()) {
+  const y = d.getFullYear();
+  const m = String(d.getMonth() + 1).padStart(2, '0');
+  const day = String(d.getDate()).padStart(2, '0');
+  return `${y}-${m}-${day}`;
+}
+
+export function exportToFile() {
+  const env = buildExport();
+  const json = JSON.stringify(env, null, 2);
+  const blob = new Blob([json], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `pdr-backup-${todayStamp()}.json`;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+export function importFromFile(file) {
+  return new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onerror = () => resolve({ ok: false, reason: 'Не вдалося прочитати файл' });
+    reader.onload = () => {
+      let parsed;
+      try { parsed = JSON.parse(reader.result); }
+      catch { return resolve({ ok: false, reason: 'Невірний формат файлу (не JSON)' }); }
+      resolve(validateImport(parsed));
+    };
+    reader.readAsText(file);
+  });
+}
+
+export function applyImport(data) {
+  replaceAllState(data);
+}
