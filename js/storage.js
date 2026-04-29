@@ -164,3 +164,15 @@ export function runMigrationV2(now = Date.now()) {
   saveSettings({ migration: { ...s.migration, v2: true } });
   return true;
 }
+
+// ---------- bulk replace (used by backup import) ----------
+export function replaceAllState(data) {
+  // Writes all six user-state keys in a fixed order.
+  // Caller is expected to reload the page after this.
+  if (data.settings !== undefined) writeJson(KEY_SETTINGS, data.settings);
+  if (data.cards    !== undefined) writeJson(KEY_CARDS,    data.cards);
+  if (data.history  !== undefined) writeJson(KEY_HISTORY,  data.history);
+  if (data.exams    !== undefined) writeJson(KEY_EXAMS,    data.exams);
+  if (data.daily    !== undefined) writeJson(KEY_DAILY,    data.daily);
+  if (data.mistakes !== undefined) writeJson(KEY_MISTAKES, data.mistakes);
+}
